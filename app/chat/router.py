@@ -68,21 +68,21 @@ def _search_memory(user_id: str, query: str) -> str:
     return "\n\n".join(lines)
 
 
-def _build_system_prompt(user_id: str, query: str = "", mode: str = "conspiranoico") -> str:
+def _build_system_prompt(user_id: str, query: str = "", mode: str = "analista") -> str:
     sources = get_hash_sources(mode)
     base_context = compile_base_context(sources)
     style_context = compile_style_context(sources)
 
+    # Primero intenta búsqueda por embedding; si no trae nada, usa toda la memoria
     memory_text = _search_memory(user_id, query) if query else ""
+    if not memory_text:
+        memory_text = _get_all_memory(user_id)
 
-    print(f">>> SYSTEM PROMPT MEMORY: {len(memory_text)} chars", flush=True)
+    print(f">>> SYSTEM PROMPT MEMORY: {len(memory_text)} chars | mode: {mode}", flush=True)
     return (
         f"Fecha y hora actual: {base_context['fecha_actual']}\n\n"
-        + (f"Memoria relevante:\n{memory_text}\n\n" if memory_text else "")
-        + f"Identidad de HASH:\n{base_context['sources']['cognitive_base']}\n\n"
-        f"Log personal:\n{base_context['sources']['personal_log']}\n\n"
-        f"Destilador:\n{base_context['sources']['destilador']}\n\n"
-        f"Estilo:\n{style_context['sources']['style']}"
+        + (f"Contexto operativo:\n{memory_text}\n\n" if memory_text else "")
+        + f"Estilo:\n{style_context['sources']['style']}"
     )
 
 
@@ -193,7 +193,8 @@ def chat(body: ChatRequest, user: dict = Depends(require_auth)):
                 repo.update_chat_title(chat_id, user["id"], auto_title)
 
         query = last_user_msg.content if last_user_msg else ""
-        system_prompt = _build_system_prompt(user["id"], query)
+        mode = getattr(body, "mode", "analista") or "analista"
+        system_prompt = _build_system_prompt(user["id"], query, mode)
         messages = [{"role": "system", "content": system_prompt}] + [m.model_dump() for m in body.messages]
         llm = get_llm_provider(body.provider)
 
@@ -260,7 +261,7 @@ def chat_stream(body: ChatRequest, user: dict = Depends(require_auth)):
                 repo.update_chat_title(chat_id, user["id"], auto_title)
 
         query = last_user_msg.content if last_user_msg else ""
-        mode = getattr(body, "mode", "conspiranoico") or "conspiranoico"
+        mode = getattr(body, "mode", "analista") or "analista"
         system_prompt = _build_system_prompt(user["id"], query, mode)
         messages = [{"role": "system", "content": system_prompt}] + [m.model_dump() for m in body.messages]
         llm = get_llm_provider()
